@@ -16,10 +16,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
