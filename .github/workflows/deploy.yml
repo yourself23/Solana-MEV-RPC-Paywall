@@ -21,7 +21,7 @@ jobs:
       - run: npm test
       - run: npm run build
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.VERCEL_TOKEN != ''
     needs: verify
     runs-on: ubuntu-latest
     env:
