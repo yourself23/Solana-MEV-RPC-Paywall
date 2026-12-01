@@ -95,8 +95,8 @@ test('challenge carries a secret-bound memo in both header and body', () => {
   assert.deepEqual(JSON.parse(Buffer.from(encoded, 'base64').toString()), payload);
   const requirement = (payload.accepts as { amount: string; extra: { memo: string; secret: string } }[])[0];
   const accepts = payload.accepts as { asset: string; payTo: string; extra: { secret: string; memo: string } }[];
-  assert.deepEqual(accepts.map(a => a.asset), [NATIVE_MINT, USDC_MINT]);
-  assert.ok(accepts[0].payTo === '2Z6xwB633pMFj3iMj1pUz2ikGrVGGTun7AY3qZDNZip2' && accepts[1].payTo === treasury && accepts.every(a => a.extra.secret === requirement.extra.secret && a.extra.memo === requirement.extra.memo));
+  assert.deepEqual(accepts.map(a => a.asset), [NATIVE_MINT, USDC_MINT, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"]);
+  assert.ok(accepts[0].payTo === '2Z6xwB633pMFj3iMj1pUz2ikGrVGGTun7AY3qZDNZip2' && accepts[1].payTo === treasury && accepts[2].payTo === "0xB4C42A24E2C80fD9f83795F30d0a49b318fF9e6D" && accepts.every(a => a.extra.secret === requirement.extra.secret && a.extra.memo === requirement.extra.memo));
   assert.equal(requirement.amount, String(MICRO));
   assert.equal(requirement.extra.memo, `x402:${createHash('sha256').update(requirement.extra.secret).digest('hex')}`);
 });
