@@ -21,7 +21,7 @@ jobs:
       - run: npm test
       - run: npm run build
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.VERCEL_TOKEN != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
     env:
@@ -33,6 +33,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npx --yes vercel@48.12.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "VERCEL_TOKEN unset; relying on Vercel GitHub integration."; exit 0; fi
+          npx --yes vercel@48.12.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
       - run: npx --yes vercel@48.12.0 build --prod --token="$VERCEL_TOKEN"
       - run: npx --yes vercel@48.12.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
