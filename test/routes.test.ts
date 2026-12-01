@@ -111,7 +111,7 @@ test('all requested routes issue challenges and execute successfully with mocked
       assert.equal(unpaid.code, 402);
       const challenge = unpaid.body as { x402Version: number; accepts: { asset: string; payTo: string }[] };
       assert.equal(challenge.x402Version, 2);
-      assert.equal(challenge.accepts.length, 2);
+      assert.equal(challenge.accepts.length, 3);
       assert.equal(challenge.accepts[1].asset, USDC_MINT);
       assert.ok((challenge.accepts[0].payTo === '2Z6xwB633pMFj3iMj1pUz2ikGrVGGTun7AY3qZDNZip2' && challenge.accepts[1].payTo === treasury));
       assert.deepEqual(JSON.parse(Buffer.from(unpaid.headers['PAYMENT-REQUIRED'], 'base64').toString()), challenge);

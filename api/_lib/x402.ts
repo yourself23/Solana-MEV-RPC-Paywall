@@ -11,7 +11,7 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const SECRET = /^[a-f0-9]{64}$/;
 
-const BASE_NET = "eip155:8453";const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";const basePayTo = () => (process.env.BASE_TREASURY_ADDRESS?.trim() || "0xB4C42A24E2C80fD9f83795F30d0a49b318fF9e6D");const baseReq = (price: number) => ({ scheme: "exact", network: BASE_NET, asset: BASE_USDC, amount: price >= HIGH ? "5000000" : "500000", payTo: basePayTo(), maxTimeoutSeconds: 60, extra: { name: "USD Coin", version: "2" } });
+const BASE_NET = "eip155:8453";const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";const basePayTo = () => (process.env.BASE_TREASURY_ADDRESS?.trim() || "0xB4C42A24E2C80fD9f83795F30d0a49b318fF9e6D");const baseReq = (price: number, secret = "") => ({ scheme: "exact", network: BASE_NET, asset: BASE_USDC, amount: price >= HIGH ? "5000000" : "500000", payTo: basePayTo(), maxTimeoutSeconds: 60, extra: { name: "USD Coin", version: "2", ...(secret ? { memo: `x402:${hash(secret)}`, secret } : {}) } });
 export function challenge(req: Request, res: Response, price: number): void {
   const secret = randomBytes(32).toString('hex');
   const body = {
@@ -24,7 +24,7 @@ export function challenge(req: Request, res: Response, price: number): void {
       extra: { paymentFlow: 'upfront', memo: `x402:${hash(secret)}`, secret } },
       { scheme: 'usdc-finalized-v1', network: NETWORK, asset: USDC_MINT,
         amount: price >= HIGH ? '5000000' : '500000', payTo: (process.env.USDC_TREASURY_ADDRESS?.trim() || requiredEnv('TREASURY_ADDRESS')), maxTimeoutSeconds: 60,
-        extra: { paymentFlow: 'upfront', memo: `x402:${hash(secret)}`, secret } }, baseReq(price)]
+        extra: { paymentFlow: 'upfront', memo: `x402:${hash(secret)}`, secret } }, baseReq(price, secret)]
   };
   res.setHeader('PAYMENT-REQUIRED', Buffer.from(JSON.stringify(body)).toString('base64'));
   res.status(402).json(body);
