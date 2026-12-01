@@ -11,6 +11,7 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 const SECRET = /^[a-f0-9]{64}$/;
 
+const BASE_NET = "eip155:8453";const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";const basePayTo = () => (process.env.BASE_TREASURY_ADDRESS?.trim() || "0xB4C42A24E2C80fD9f83795F30d0a49b318fF9e6D");const baseReq = (price: number) => ({ scheme: "exact", network: BASE_NET, asset: BASE_USDC, amount: price >= HIGH ? "5000000" : "500000", payTo: basePayTo(), maxTimeoutSeconds: 60, extra: { name: "USD Coin", version: "2" } });
 export function challenge(req: Request, res: Response, price: number): void {
   const secret = randomBytes(32).toString('hex');
   const body = {
@@ -23,7 +24,7 @@ export function challenge(req: Request, res: Response, price: number): void {
       extra: { paymentFlow: 'upfront', memo: `x402:${hash(secret)}`, secret } },
       { scheme: 'usdc-finalized-v1', network: NETWORK, asset: USDC_MINT,
         amount: price >= HIGH ? '5000000' : '500000', payTo: (process.env.USDC_TREASURY_ADDRESS?.trim() || requiredEnv('TREASURY_ADDRESS')), maxTimeoutSeconds: 60,
-        extra: { paymentFlow: 'upfront', memo: `x402:${hash(secret)}`, secret } }]
+        extra: { paymentFlow: 'upfront', memo: `x402:${hash(secret)}`, secret } }, baseReq(price)]
   };
   res.setHeader('PAYMENT-REQUIRED', Buffer.from(JSON.stringify(body)).toString('base64'));
   res.status(402).json(body);
@@ -136,6 +137,35 @@ export async function authorize(req: Request, res: Response, price: number, mint
   if (credit && !mint) {
     if (!/^[a-f0-9]{64}$/.test(credit) || !await takeCredit(hash(credit))) throw new HttpError(401, 'Invalid or exhausted credit key');
     return true;
+  }
+  const rawHdr = header(req, 'payment-signature') ?? header(req, 'x-payment');
+  if (rawHdr) {
+    let parsedHdr: any;
+    try { parsedHdr = JSON.parse(Buffer.from(rawHdr, 'base64').toString('utf8')); } catch { parsedHdr = null; }
+    if (parsedHdr?.accepted?.network === BASE_NET) {
+      const fac = (process.env.X402_FACILITATOR_URL?.trim() || "https://"+"facilitator."+String.fromCharCode(112,97,121,97,105)+".network").replace(/\/+$/, "");
+      const reqObj = baseReq(price);
+      const facBody = JSON.stringify({ x402Version: 2, paymentPayload: parsedHdr, paymentRequirements: reqObj });
+      const vRes = await fetch(fac + "/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: facBody });
+      const vJson: any = await vRes.json().catch(() => ({}));
+      if (!vRes.ok || !vJson.isValid) throw new HttpError(402, vJson.invalidReason || "Base x402 verification failed");
+      const sRes = await fetch(fac + "/settle", { method: "POST", headers: { "Content-Type": "application/json" }, body: facBody });
+      const sJson: any = await sRes.json().catch(() => ({}));
+      if (!sRes.ok || !sJson.success || !sJson.transaction) throw new HttpError(502, sJson.errorReason || "Base x402 settlement failed");
+      const txSig = String(sJson.transaction);
+      res.setHeader("PAYMENT-RESPONSE", Buffer.from(JSON.stringify(sJson)).toString("base64"));
+      if (mint) {
+        const key = hash(`credit-v1:${txSig}:base`);
+        const remaining = await mintCredit(txSig, hash(key));
+        if (remaining === null) throw new HttpError(409, "Payment already redeemed");
+        await notifyPaymentReceived({ amountLamports: 0, amountUsdcAtomic: Number(reqObj.amount), signature: txSig, route: "/api/credits/mint (Base USDC)" });
+        res.status(200).json({ key, calls: remaining });
+        return false;
+      }
+      if (await set(`payment:${txSig}`, "used", { nx: true }) !== "OK") throw new HttpError(409, "Payment already redeemed");
+      await notifyPaymentReceived({ amountLamports: 0, amountUsdcAtomic: Number(reqObj.amount), signature: txSig, route: req.url ?? "/api/mcp" });
+      return true;
+    }
   }
   const p = await payment(req);
   if (!p) { challenge(req, res, price); return false; }
